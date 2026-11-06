@@ -40,6 +40,16 @@ export function canSaveBuildResults(build: { prediction: string | null }): boole
   return !isBlank(build.prediction)
 }
 
+/**
+ * Once results exist the prediction is history and cannot be rewritten — that
+ * is the whole point of writing it first. Enforced in the API, not only in the
+ * UI, so a hand-made request cannot edit a prediction into agreement with the
+ * result it was supposed to be tested against.
+ */
+export function canEditPrediction(build: { results: string | null }): boolean {
+  return isBlank(build.results)
+}
+
 /** Status a build moves to once each field is filled in. */
 export function buildStatus(build: {
   prediction: string | null

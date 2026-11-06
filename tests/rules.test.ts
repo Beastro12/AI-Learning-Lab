@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   addDaysIso,
   buildStatus,
+  canEditPrediction,
   canSaveBuildResults,
   clampBox,
   conceptRank,
@@ -100,6 +101,13 @@ describe('prediction before results', () => {
 
   it('allows results once a prediction exists', () => {
     expect(canSaveBuildResults({ prediction: 'I expect drift' })).toBe(true)
+  })
+
+  it('locks the prediction once results exist', () => {
+    expect(canEditPrediction({ results: '' })).toBe(true)
+    expect(canEditPrediction({ results: '   ' })).toBe(true)
+    expect(canEditPrediction({ results: null })).toBe(true)
+    expect(canEditPrediction({ results: '4 of 5 differed' })).toBe(false)
   })
 
   it('derives status from which fields are filled', () => {

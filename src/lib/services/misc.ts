@@ -12,6 +12,7 @@ import {
 } from '@/db/schema'
 import { newId } from '@/lib/ids'
 import type { CompletionEvidence, ParkingStatus, ReadStatus } from '@/lib/types'
+import { readEvidence } from './completion'
 
 // ---------------------------------------------------------------------------
 // Parking lot
@@ -80,12 +81,7 @@ export async function listCompletionEvents(): Promise<CompletionEntry[]> {
   const moduleById = new Map(allModules.map((m) => [m.id, m]))
 
   return events.map((event) => {
-    let evidence: CompletionEvidence
-    try {
-      evidence = JSON.parse(event.evidence) as CompletionEvidence
-    } catch {
-      evidence = { explainBackIds: [], buildId: null, bridgeId: null }
-    }
+    const evidence = readEvidence(event.evidence)
 
     if (event.entityType === 'lesson') {
       const lesson = lessonById.get(event.entityId)

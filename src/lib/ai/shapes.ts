@@ -23,7 +23,9 @@ export const conceptProposalSchema = z.object({
 export type ConceptProposal = z.infer<typeof conceptProposalSchema>
 
 export const conceptProposalsSchema = z.object({
-  concepts: z.array(conceptProposalSchema).max(8),
+  // At most 5, matching prompts/tutor.md's one-concept-per-session rule
+  // and DECISIONS D15.
+  concepts: z.array(conceptProposalSchema).max(5),
 })
 
 export const summarySchema = z.object({ summary: z.string().min(1) })

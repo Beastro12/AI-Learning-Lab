@@ -126,8 +126,10 @@ These are not reminders — the app will not record a thing that did not happen.
 - **A lesson completes only when** one explain-back is graded `full`, the build
   (if the lesson has one) is done with its prediction saved *before* the
   results, and a bridge is saved. There is no "mark complete" checkbox.
-- **Results cannot be saved before a prediction.** The field is locked in the
-  UI and the rule is checked again in the API, so it cannot be worked around.
+- **Results cannot be saved before a prediction**, and **once results exist the
+  prediction can no longer be changed.** Both are checked in the API, not only
+  in the UI, so a hand-made request cannot edit a prediction into agreement
+  with the result it was meant to be tested against.
 - **A module completes when** every lesson is complete *and* a module check of
   4 recall questions comes back with at least 3 graded `full`.
 - **Concept status only ever goes up.** A `full` explain-back promotes to

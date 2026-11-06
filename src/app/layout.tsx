@@ -4,6 +4,8 @@ import './globals.css'
 import { cookies } from 'next/headers'
 import { Nav } from '@/components/nav'
 import { navCounts } from '@/lib/services/nav-counts'
+import { isDatabaseReady } from '@/lib/services/db-ready'
+import { DatabaseNotReady } from '@/components/database-not-ready'
 import { parseThemeChoice, THEME_COOKIE } from '@/lib/theme'
 
 const archivo = Archivo({
@@ -29,7 +31,11 @@ export const viewport: Viewport = {
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const [counts, cookieStore] = await Promise.all([navCounts(), cookies()])
+  const [counts, cookieStore, databaseReady] = await Promise.all([
+    navCounts(),
+    cookies(),
+    isDatabaseReady(),
+  ])
 
   // Dark is the base; with no cookie the CSS follows the system preference.
   const theme = parseThemeChoice(cookieStore.get(THEME_COOKIE)?.value)
@@ -43,7 +49,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body className="min-h-dvh">
         <div className="flex">
           <Nav counts={counts} />
-          <main className="min-w-0 flex-1 px-4 pb-24 pt-5 md:px-8 md:pb-10">{children}</main>
+          <main className="min-w-0 flex-1 px-4 pb-24 pt-5 md:px-8 md:pb-10">
+            {databaseReady ? children : <DatabaseNotReady />}
+          </main>
         </div>
       </body>
     </html>

@@ -15,6 +15,33 @@ import { newId } from '@/lib/ids'
 import { evaluateLesson, evaluateModule, type LessonCompletion } from '@/lib/rules'
 import type { CompletionEvidence, Grade } from '@/lib/types'
 
+const EMPTY_EVIDENCE: CompletionEvidence = {
+  explainBackIds: [],
+  buildId: null,
+  bridgeId: null,
+}
+
+/**
+ * Evidence is stored as JSON text, and an imported file can carry anything in
+ * that column. A bad row must not wedge every later completion check.
+ */
+export function readEvidence(raw: string): CompletionEvidence {
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object') return EMPTY_EVIDENCE
+    const record = parsed as Partial<CompletionEvidence>
+    return {
+      explainBackIds: Array.isArray(record.explainBackIds) ? record.explainBackIds : [],
+      buildId: typeof record.buildId === 'string' ? record.buildId : null,
+      bridgeId: typeof record.bridgeId === 'string' ? record.bridgeId : null,
+      ...(Array.isArray(record.recallIds) ? { recallIds: record.recallIds } : {}),
+      ...(Array.isArray(record.lessonIds) ? { lessonIds: record.lessonIds } : {}),
+    }
+  } catch {
+    return EMPTY_EVIDENCE
+  }
+}
+
 /**
  * Recomputes one lesson's completion from its evidence and writes the result.
  * Called after every event that could change it — a graded explain-back, a
@@ -167,9 +194,7 @@ export async function refreshModule(moduleId: string) {
         )
       const recallIds = await moduleCheckRecallIds(moduleId)
       const evidence: CompletionEvidence = {
-        explainBackIds: lessonEvents.flatMap(
-          (e) => (JSON.parse(e.evidence) as CompletionEvidence).explainBackIds,
-        ),
+        explainBackIds: lessonEvents.flatMap((e) => readEvidence(e.evidence).explainBackIds),
         buildId: null,
         bridgeId: null,
         recallIds,

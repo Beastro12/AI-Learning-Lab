@@ -41,7 +41,16 @@ export async function POST(request: Request) {
     return Response.json({ error: 'That session no longer exists. Start a new one.' }, { status: 404 })
   }
 
-  await addMessage({ sessionId: session.id, role: 'user', content: parsed.data.message })
+  // "Try again" after a failed stream resends the same text. The turn was
+  // already saved before that attempt, so reuse it instead of logging it twice.
+  const existing = await listMessages(session.id)
+  const last = existing[existing.length - 1]
+  const isRetryOfLastTurn =
+    last !== undefined && last.role === 'user' && last.content === parsed.data.message
+
+  if (!isRetryOfLastTurn) {
+    await addMessage({ sessionId: session.id, role: 'user', content: parsed.data.message })
+  }
 
   const history = (await listMessages(session.id)).map((m) => ({
     role: m.role,
@@ -86,6 +95,19 @@ export async function POST(request: Request) {
           history,
           onText: (delta) => send({ type: 'text', text: delta }),
         })
+
+        // An empty reply must not be persisted: it would be replayed as an
+        // empty assistant turn, which the Messages API rejects, wedging the
+        // session for good.
+        if (reply.trim().length === 0) {
+          send({
+            type: 'error',
+            message: 'The tutor returned an empty reply. Send the message again.',
+            retryable: true,
+          })
+          return
+        }
+
         const saved = await addMessage({
           sessionId: session.id,
           role: 'assistant',

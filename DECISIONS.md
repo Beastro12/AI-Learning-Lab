@@ -172,3 +172,61 @@ It was then removed from Mise (Mise PR #7). The app now sits at this
 repository's root. The `turbopack.root` pin from D2 is kept: it points to this
 directory, which is now the repository root, so it is harmless. Work on Lab
 happens here only.
+
+## Fixes from the first code review
+
+A full review of the app after the first release found ten defects. All ten are
+fixed; these are the ones where the fix involved a judgement call.
+
+**D26 — The prediction is immutable once results exist.**
+`updateBuild` previously guarded only "results without a prediction", so a
+request carrying just `{"prediction": "..."}` could rewrite or empty it after
+the results were recorded — the exact move the build exercise exists to
+prevent, and something the Builds screen already claimed was impossible. The
+rule is now a pure function (`canEditPrediction`) with its own tests, enforced
+in the service. Re-sending an identical prediction is not treated as a change.
+
+**D27 — Import runs in one transaction, in chunks.**
+It used to delete every row and then insert, so any failure part way left an
+empty database with no way back. It now runs inside `db.transaction`, and rows
+go in in chunks of 200 because SQLite caps a statement at 32,766 bound
+parameters — a long message log alone could exceed that. A regression test
+feeds it a payload that fails at insert and asserts the existing data survives.
+
+**D28 — A missing database is detected on the server, not in the error boundary.**
+The first attempt put the detection in `app/error.tsx`, which does not work: a
+production build redacts server errors before they reach the client, so the
+boundary only ever sees a digest and cannot tell a missing database from any
+other failure. It now checks `isDatabaseReady()` in the layout and renders
+setup instructions in place of the page, so every route answers 200 with the
+exact command to run instead of a 500. `error.tsx` remains for genuine
+unexpected errors and no longer claims to diagnose what it cannot see.
+
+**D29 — A module check needs four *distinct* concepts.**
+Filling the quota by repeating a concept (`ordered[i % ordered.length]`) asked
+the same question up to four times and marched that concept's Leitner box from
+0 to 4 in one sitting. A module with fewer than four linked concepts now
+refuses to start a check and says which register rows to link.
+
+**D30 — The recall queue is snapshotted for the length of a run.**
+`router.refresh()` after each grade shrank the `due` prop while the component
+kept its own index, so feedback was shown against the next concept's name and
+that concept was then skipped. The queue is now taken once at mount and the
+refresh happens when the run ends.
+
+**D31 — A lesson can have more than one tutor session.**
+The lesson page passed the newest session's summary as `initialSummary`
+regardless of whether that session had ended, which left `TutorChat` in its
+ended state permanently and hid the composer for good. It now passes the open
+session's summary, and the ended state offers "Start another session".
+
+Also fixed: a retried tutor turn no longer logs a duplicate user message; an
+empty model reply is no longer persisted (it would be replayed as an empty
+assistant turn, which the API rejects, wedging the session); completion
+evidence is parsed defensively, so one bad imported row cannot wedge every
+later completion check; and the concept-proposal cap is 5, matching D15.
+
+**What this says about the tests.** The suite passed throughout — none of the
+ten would have been caught by it. The rules engine was tested exhaustively and
+the wiring around it barely at all. The regression tests added here cover the
+wiring: prediction immutability and the import rollback.

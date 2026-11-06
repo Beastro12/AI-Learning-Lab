@@ -28,15 +28,20 @@ export async function POST(request: Request) {
     )
   }
 
+  // Four DISTINCT concepts. Repeating one to fill the quota would ask the same
+  // question four times and march its Leitner box from 0 to 4 in one sitting.
+  if (candidates.length < MODULE_CHECK_QUESTIONS) {
+    return fail(
+      422,
+      `A module check asks ${MODULE_CHECK_QUESTIONS} questions on different concepts, and only ${candidates.length} concept(s) are linked to this module's lessons. Link more concepts to its lessons in the register first.`,
+    )
+  }
+
   // Least recently recalled first, so a check does not ask the same four.
   const ordered = [...candidates].sort((a, b) =>
     (a.lastRecalledAt ?? '').localeCompare(b.lastRecalledAt ?? ''),
   )
-  const chosen: typeof ordered = []
-  for (let i = 0; i < MODULE_CHECK_QUESTIONS; i++) {
-    const pick = ordered[i % ordered.length]
-    if (pick) chosen.push(pick)
-  }
+  const chosen = ordered.slice(0, MODULE_CHECK_QUESTIONS)
 
   try {
     const questions = await Promise.all(

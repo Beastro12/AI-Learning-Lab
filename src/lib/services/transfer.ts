@@ -1,7 +1,7 @@
 import 'server-only'
 import { asc } from 'drizzle-orm'
 import { z } from 'zod'
-import { db } from '@/db/client'
+import { db, type LabDb } from '@/db/client'
 import {
   bridges,
   builds,
@@ -16,7 +16,6 @@ import {
   sessions,
   sources,
 } from '@/db/schema'
-import { deleteAllRows } from '@/db/seed'
 import {
   BRIDGE_LANGUAGES,
   BUILD_STATUSES,
@@ -247,7 +246,32 @@ export const importSchema = z.object({
 
 export type LabImport = z.infer<typeof importSchema>
 
-/** Replaces the whole database with the contents of an export file. */
+/**
+ * SQLite binds one parameter per column per row and caps a statement at 32,766
+ * of them, so a long message log would fail as a single insert. Rows go in in
+ * chunks well under that.
+ */
+const INSERT_CHUNK = 200
+
+async function insertAll<T>(
+  tx: Parameters<Parameters<LabDb['transaction']>[0]>[0],
+  table: Parameters<typeof tx.insert>[0],
+  rows: T[],
+): Promise<number> {
+  for (let i = 0; i < rows.length; i += INSERT_CHUNK) {
+    const chunk = rows.slice(i, i + INSERT_CHUNK)
+    // One helper covers twelve differently-shaped tables; the rows were
+    // already validated against each table's schema by importSchema.
+    await tx.insert(table).values(chunk as never[])
+  }
+  return rows.length
+}
+
+/**
+ * Replaces the whole database with the contents of an export file, inside one
+ * transaction: if any insert fails the delete is rolled back too, so a bad
+ * file leaves the existing data untouched rather than wiping it.
+ */
 export async function importAll(payload: LabImport) {
   if (payload.version > EXPORT_VERSION) {
     throw new Error(
@@ -256,37 +280,38 @@ export async function importAll(payload: LabImport) {
   }
 
   const d = payload.data
-  await deleteAllRows(db)
 
-  // Parents before children, so the foreign keys resolve.
-  if (d.modules.length) await db.insert(modules).values(d.modules)
-  if (d.lessons.length) await db.insert(lessons).values(d.lessons)
-  if (d.concepts.length) await db.insert(concepts).values(d.concepts)
-  if (d.sessions.length) await db.insert(sessions).values(d.sessions)
-  if (d.messages.length) await db.insert(messages).values(d.messages)
-  if (d.explainBacks.length) await db.insert(explainBacks).values(d.explainBacks)
-  if (d.builds.length) await db.insert(builds).values(d.builds)
-  if (d.bridges.length) await db.insert(bridges).values(d.bridges)
-  if (d.recalls.length) await db.insert(recalls).values(d.recalls)
-  if (d.parkingLot.length) await db.insert(parkingLot).values(d.parkingLot)
-  if (d.sources.length) await db.insert(sources).values(d.sources)
-  if (d.completionEvents.length)
-    await db.insert(completionEvents).values(d.completionEvents)
+  return db.transaction(async (tx) => {
+    // Children before parents, so the foreign keys stay satisfied.
+    await tx.delete(completionEvents)
+    await tx.delete(recalls)
+    await tx.delete(bridges)
+    await tx.delete(builds)
+    await tx.delete(explainBacks)
+    await tx.delete(messages)
+    await tx.delete(sessions)
+    await tx.delete(concepts)
+    await tx.delete(lessons)
+    await tx.delete(modules)
+    await tx.delete(parkingLot)
+    await tx.delete(sources)
 
-  return {
-    modules: d.modules.length,
-    lessons: d.lessons.length,
-    concepts: d.concepts.length,
-    sessions: d.sessions.length,
-    messages: d.messages.length,
-    explainBacks: d.explainBacks.length,
-    builds: d.builds.length,
-    bridges: d.bridges.length,
-    recalls: d.recalls.length,
-    parkingLot: d.parkingLot.length,
-    sources: d.sources.length,
-    completionEvents: d.completionEvents.length,
-  }
+    // Parents before children, so the foreign keys resolve.
+    return {
+      modules: await insertAll(tx, modules, d.modules),
+      lessons: await insertAll(tx, lessons, d.lessons),
+      concepts: await insertAll(tx, concepts, d.concepts),
+      sessions: await insertAll(tx, sessions, d.sessions),
+      messages: await insertAll(tx, messages, d.messages),
+      explainBacks: await insertAll(tx, explainBacks, d.explainBacks),
+      builds: await insertAll(tx, builds, d.builds),
+      bridges: await insertAll(tx, bridges, d.bridges),
+      recalls: await insertAll(tx, recalls, d.recalls),
+      parkingLot: await insertAll(tx, parkingLot, d.parkingLot),
+      sources: await insertAll(tx, sources, d.sources),
+      completionEvents: await insertAll(tx, completionEvents, d.completionEvents),
+    }
+  })
 }
 
 // ---------------------------------------------------------------------------

@@ -27,6 +27,10 @@ function shortDate(iso: string | null): string {
 /** One due card at a time: question, answer, grade, feedback, next date. */
 export function RecallRunner({ due, canGrade }: { due: ConceptRow[]; canGrade: boolean }) {
   const router = useRouter()
+  // The queue is snapshotted at mount. Refreshing the page data mid-run would
+  // otherwise shrink the `due` prop under us: the grade would be shown against
+  // the next concept's name, and that concept would then be skipped.
+  const [queue] = useState(due)
   const [index, setIndex] = useState(0)
   const [question, setQuestion] = useState<Question | null>(null)
   const [answer, setAnswer] = useState('')
@@ -34,12 +38,12 @@ export function RecallRunner({ due, canGrade }: { due: ConceptRow[]; canGrade: b
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  const concept = due[index]
+  const concept = queue[index]
 
   if (!concept) {
     return (
       <p className="measure text-sm text-chalk-dim">
-        {due.length === 0
+        {queue.length === 0
           ? 'Nothing is due today.'
           : 'That is every card due today. The next one comes back on its own interval.'}
       </p>
@@ -79,14 +83,17 @@ export function RecallRunner({ due, canGrade }: { due: ConceptRow[]; canGrade: b
       return
     }
     setGraded(result.data)
-    router.refresh()
   }
 
   function nextCard() {
+    const finished = index + 1 >= queue.length
     setIndex((i) => i + 1)
     setQuestion(null)
     setAnswer('')
     setGraded(null)
+    // Only now is it safe to re-read the server data: the run is over, so
+    // nothing is still being displayed from the snapshot.
+    if (finished) router.refresh()
   }
 
   return (
@@ -94,7 +101,7 @@ export function RecallRunner({ due, canGrade }: { due: ConceptRow[]; canGrade: b
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="text-xs text-chalk-dim">
-            Card {index + 1} of {due.length}
+            Card {index + 1} of {queue.length}
           </p>
           <h2 className="mt-0.5 text-base font-semibold text-chalk">{concept.concept}</h2>
         </div>
@@ -163,7 +170,7 @@ export function RecallRunner({ due, canGrade }: { due: ConceptRow[]; canGrade: b
                 Box {graded.recallBox}. Back on {shortDate(graded.nextRecallAt)}.
               </p>
               <button type="button" className="btn btn-primary mt-3" onClick={nextCard}>
-                {index + 1 < due.length ? 'Next card' : 'Finish'}
+                {index + 1 < queue.length ? 'Next card' : 'Finish'}
               </button>
             </div>
           )}

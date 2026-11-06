@@ -3,7 +3,13 @@ import { asc, desc, eq } from 'drizzle-orm'
 import { db } from '@/db/client'
 import { bridges, builds, explainBacks, lessons, type BuildRow } from '@/db/schema'
 import { newId } from '@/lib/ids'
-import { buildStatus, canSaveBuildResults, isBlank, isBuildDone } from '@/lib/rules'
+import {
+  buildStatus,
+  canEditPrediction,
+  canSaveBuildResults,
+  isBlank,
+  isBuildDone,
+} from '@/lib/rules'
 import type { BridgeLanguage, Grade } from '@/lib/types'
 import { promoteAfterBuild, promoteAfterExplainBack } from './concepts'
 import { refreshLesson, touchLesson } from './completion'
@@ -115,6 +121,16 @@ export async function updateBuild(
   if (wantsResults && !canSaveBuildResults({ prediction })) {
     throw new BuildRuleError(
       'Save a prediction before the results. The point of the build is to be wrong on the record first.',
+    )
+  }
+
+  // The prediction is history once results exist: rewriting it afterwards
+  // would let a wrong prediction be edited into agreement with the result.
+  const changesPrediction =
+    patch.prediction !== undefined && patch.prediction !== current.prediction
+  if (changesPrediction && !canEditPrediction(current)) {
+    throw new BuildRuleError(
+      'The results are already recorded, so the prediction can no longer be changed. That is the point of writing it first.',
     )
   }
 

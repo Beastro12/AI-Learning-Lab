@@ -262,6 +262,36 @@ describe('recall', () => {
   })
 })
 
+describe('the prediction is history once results exist', () => {
+  it('refuses to rewrite a prediction after the results are in', async () => {
+    const lesson = await firstLesson()
+    const id = await s.learning.createBuild({
+      lessonId: lesson.id,
+      title: 'Five fresh chats, again',
+      prediction: 'Two of five will differ.',
+    })
+
+    // Before results: the prediction is still editable.
+    await s.learning.updateBuild(id, { prediction: 'Three of five will differ.' })
+    expect((await s.learning.getBuild(id))?.prediction).toBe('Three of five will differ.')
+
+    await s.learning.updateBuild(id, { results: 'Four differed.', comparison: 'Underestimated.' })
+
+    // After results: refused, and the stored prediction is untouched.
+    await expect(
+      s.learning.updateBuild(id, { prediction: 'Four of five will differ.' }),
+    ).rejects.toThrow(/can no longer be changed/)
+    await expect(s.learning.updateBuild(id, { prediction: '' })).rejects.toThrow(
+      /can no longer be changed/,
+    )
+    expect((await s.learning.getBuild(id))?.prediction).toBe('Three of five will differ.')
+
+    // Re-sending the identical prediction is not a change, so it is allowed.
+    await s.learning.updateBuild(id, { prediction: 'Three of five will differ.' })
+    expect((await s.learning.getBuild(id))?.results).toBe('Four differed.')
+  })
+})
+
 describe('export and import', () => {
   it('round-trips the whole database', async () => {
     const before = await s.transfer.exportAll()
@@ -277,6 +307,30 @@ describe('export and import', () => {
     expect(after.data.concepts.length).toBe(before.data.concepts.length)
     expect(after.data.completionEvents.length).toBe(before.data.completionEvents.length)
     expect(after.data.builds.length).toBe(before.data.builds.length)
+  })
+
+  it('rolls back and keeps the existing data when an import fails part way', async () => {
+    const before = await s.transfer.exportAll()
+    expect(before.data.concepts.length).toBeGreaterThan(0)
+
+    // Two modules sharing an id: valid against the schema, fatal at insert.
+    const broken = JSON.parse(JSON.stringify(before)) as typeof before
+    const first = broken.data.modules[0]
+    if (!first) throw new Error('seed modules missing')
+    broken.data.modules.push({ ...first, code: `${first.code}-copy` })
+
+    const parsed = s.transfer.importSchema.safeParse(broken)
+    expect(parsed.success).toBe(true)
+    if (!parsed.success) return
+
+    await expect(s.transfer.importAll(parsed.data)).rejects.toThrow()
+
+    // The database still holds everything it had before the failed import.
+    const after = await s.transfer.exportAll()
+    expect(after.data.modules.length).toBe(before.data.modules.length)
+    expect(after.data.concepts.length).toBe(before.data.concepts.length)
+    expect(after.data.lessons.length).toBe(before.data.lessons.length)
+    expect(after.data.completionEvents.length).toBe(before.data.completionEvents.length)
   })
 
   it('rejects a file that is not a Lab export', async () => {

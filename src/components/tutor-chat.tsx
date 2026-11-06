@@ -139,6 +139,20 @@ export function TutorChat({
     router.refresh()
   }
 
+  /** Ending a session closes that one; the lesson can have another. */
+  function startAnother() {
+    setSessionId(null)
+    setTurns([])
+    setStreamed('')
+    setDraft('')
+    setEnded(false)
+    setSummary(null)
+    setProposals(null)
+    setError(null)
+    lastSent.current = ''
+    router.refresh()
+  }
+
   async function parkText(text: string) {
     const trimmed = text.trim()
     if (trimmed.length === 0) return
@@ -283,6 +297,12 @@ export function TutorChat({
           <h3 className="head">Session summary</h3>
           <p className="prose-lab text-chalk">{summary}</p>
         </section>
+      ) : null}
+
+      {ended ? (
+        <button type="button" className="btn btn-primary mt-4" onClick={startAnother}>
+          Start another session
+        </button>
       ) : null}
 
       {proposals ? (

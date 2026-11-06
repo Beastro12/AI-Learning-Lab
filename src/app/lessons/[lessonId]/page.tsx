@@ -98,7 +98,7 @@ export default async function LessonPage({
                 mode="tutor"
                 initialSessionId={openSession?.id ?? null}
                 initialTurns={turns}
-                initialSummary={latest?.summary ?? null}
+                initialSummary={openSession?.summary ?? null}
               />
             ) : (
               <SetupNotice problems={config.problems} what="The tutor" />
