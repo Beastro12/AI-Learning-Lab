@@ -1,7 +1,25 @@
 # Decisions
 
-Everything the brief did not specify, and what was chosen instead. Numbered so
-they can be referred to from code comments.
+Everything the brief did not specify, and what was chosen instead. Each entry
+has an id so it can be referred to from a code comment.
+
+## How entries are identified
+
+**D1–D31 keep their numbers and never change.** Code comments cite some of them
+(`D4`, `D5`, `D6` and `D15` at the time of writing), so renumbering would
+silently break those references.
+
+**New entries use `D-YYYY-MM-DD-slug`** — for example
+`D-2026-12-15-numbering`. Not the next free number.
+
+The reason is a real failure, twice. Sequential numbers are assigned by reading
+the file and taking the next one, which only works if one person is writing at
+a time. Two sessions working in parallel each read the same file and each took
+the same next number: `D25` was claimed twice here (the repository move and the
+review fixes, resolved by shifting the latter to D26–D31), and the same thing
+happened in `Beastro12/Mise`, where a review entry had to be renumbered to D43
+because D42 had been taken meanwhile. A date and a slug are chosen without
+reading what anyone else is doing, so they cannot collide that way.
 
 ## Where the app lives
 
